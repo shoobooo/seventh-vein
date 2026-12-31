@@ -59,7 +59,7 @@ function buildOakCanopyGeo() {
   ];
   for (const l of lobes) {
     const g = new THREE.IcosahedronGeometry(1.0, 1);
-    const non = g.toNonIndexed();
+    const non = g.index ? g.toNonIndexed() : g.clone();
     g.dispose();
     non.scale(l.sx, l.sy, l.sz);
     non.translate(l.x, l.y, l.z);
@@ -298,6 +298,7 @@ export class FoliageAndProps {
       if (!nearRiver && this.terrain.isExcludedForFoliage(x, z, 0.5)) continue;
       const y = this.terrain.getTerrainHeight(x, z);
       if (y < -0.6) continue;
+      if (!nearRiver && this.terrain.getTerrainNormal(x, z).y < 0.86) continue;
       rockPositions.push({ x, y, z, s: 0.45 + rand() * (nearRiver ? 0.8 : 1.35) });
     }
     const rockMesh = new THREE.InstancedMesh(rockGeo, rockMat, rockPositions.length);
@@ -307,7 +308,7 @@ export class FoliageAndProps {
     const cRockA = new THREE.Color(PALETTE.rockCliff);
     const cRockB = new THREE.Color(PALETTE.rockDark);
     rockPositions.forEach((p, idx) => {
-      dummy.position.set(p.x, p.y - p.s * 0.25, p.z);
+      dummy.position.set(p.x, p.y - p.s * 0.48, p.z);
       dummy.rotation.set(rand() * 1.4, rand() * 6.28, rand() * 1.4);
       dummy.scale.set(p.s * (0.9 + rand() * 0.5), p.s * (0.55 + rand() * 0.35), p.s * (0.85 + rand() * 0.45));
       dummy.updateMatrix();

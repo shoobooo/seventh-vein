@@ -8,51 +8,10 @@ import { AureliaCastle } from './AureliaCastle.js';
 import { FoliageAndProps } from './FoliageAndProps.js';
 import { ResourceNodes } from './ResourceNodes.js';
 
+import { createSkyDome, SUN_DIRECTION } from './SkyDome.js';
+
 // Zone-isolated container for Millbrook Valley.
 // Future zones (e.g. Hell in Phase 4) implement the same build()/update()/dispose() contract.
-
-function createSkyDome() {
-  const geo = new THREE.SphereGeometry(290, 24, 14);
-  const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    uniforms: {
-      uZenith: { value: new THREE.Color(PALETTE.skyZenith) },
-      uMid: { value: new THREE.Color(PALETTE.skyMid) },
-      uHorizon: { value: new THREE.Color(PALETTE.skyHorizon) },
-      uSunDir: { value: new THREE.Vector3(-0.74, 0.36, 0.56).normalize() },
-      uSunCol: { value: new THREE.Color(0xffe7bf) },
-    },
-    vertexShader: `
-      varying vec3 vWorldDir;
-      void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldDir = normalize(position);
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 uZenith;
-      uniform vec3 uMid;
-      uniform vec3 uHorizon;
-      uniform vec3 uSunDir;
-      uniform vec3 uSunCol;
-      varying vec3 vWorldDir;
-      void main() {
-        vec3 d = normalize(vWorldDir);
-        float h = clamp(d.y, 0.0, 1.0);
-        vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.28, h));
-        col = mix(col, uZenith, smoothstep(0.24, 0.85, h));
-        float sunAmt = max(dot(d, normalize(uSunDir)), 0.0);
-        col += uSunCol * (pow(sunAmt, 16.0) * 0.24 + pow(sunAmt, 240.0) * 0.9);
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'sky_dome';
-  return mesh;
-}
 
 export class ValleyZone {
   constructor(scene, assetLoader, graphicsConfig, structuralImpact) {
@@ -82,36 +41,37 @@ export class ValleyZone {
 
     this.textures = createSurfaceTextures(this.assetLoader);
 
-    // Late-afternoon (~16:30) directional sun with cool hemisphere sky/ground bounce
-    this.hemiLight = new THREE.HemisphereLight(PALETTE.hemiSky, PALETTE.hemiGround, 1.42);
+    // Late-afternoon (~16:30) crisp golden sun with cool sky-blue hemisphere shadow fill
+    this.hemiLight = new THREE.HemisphereLight(PALETTE.hemiSky, PALETTE.hemiGround, 1.48);
     this.root.add(this.hemiLight);
 
-    const ambient = new THREE.AmbientLight(0xd9d6ce, 0.36);
+    const ambient = new THREE.AmbientLight(0xc2d5e6, 0.34);
     this.root.add(ambient);
 
-    this.sunLight = new THREE.DirectionalLight(PALETTE.sunColor, 2.25);
-    this.sunLight.position.set(-74, 38, 56);
+    this.sunLight = new THREE.DirectionalLight(PALETTE.sunColor, 2.55);
+    this.sunLight.position.copy(SUN_DIRECTION).multiplyScalar(95);
     this.sunLight.castShadow = true;
     const s = this.config.preset.shadowMapSize;
     this.sunLight.shadow.mapSize.set(s, s);
     this.sunLight.shadow.camera.near = 10;
-    this.sunLight.shadow.camera.far = 210;
-    const frust = 68;
+    this.sunLight.shadow.camera.far = 220;
+    const frust = 72;
     this.sunLight.shadow.camera.left = -frust;
     this.sunLight.shadow.camera.right = frust;
     this.sunLight.shadow.camera.top = frust;
     this.sunLight.shadow.camera.bottom = -frust;
-    this.sunLight.shadow.bias = -0.00055;
+    this.sunLight.shadow.bias = -0.0005;
     this.sunLight.shadow.normalBias = 0.04;
     this.root.add(this.sunLight);
     this.root.add(this.sunLight.target);
 
     this.skyDome = createSkyDome();
-    this.root.add(this.skyDome);
+    this.root.add(this.skyDome.mesh);
 
     // Build terrain first, then village/castle (registering exclusions), then resources, then foliage
     this.terrain = new TerrainSystem(this.textures);
     this.terrain.build(this.root);
+    this.terrain.syncFog(this.config.preset.fogNear, this.config.preset.fogFar);
 
     this.village = new MillbrookVillage(this.terrain, this.textures, this.impact);
     this.village.build(this.root);
@@ -139,6 +99,7 @@ export class ValleyZone {
       this.scene.fog.near = this.config.preset.fogNear;
       this.scene.fog.far = this.config.preset.fogFar;
     }
+    this.terrain?.syncFog(this.config.preset.fogNear, this.config.preset.fogFar);
   }
 
   update(dt, time, playerPos) {
@@ -146,17 +107,21 @@ export class ValleyZone {
     this.village?.update(time, this.config.preset.dynamicForgeLight);
     this.resources?.update(dt, time);
 
-    // Keep shadow frustum anchored around player for crisp shadows everywhere in the valley
+    // Keep shadow frustum anchored around player along exact SUN_DIRECTION
     if (this.sunLight && playerPos) {
       this.sunLight.target.position.set(playerPos.x, playerPos.y, playerPos.z);
-      this.sunLight.position.set(playerPos.x - 66, playerPos.y + 34, playerPos.z + 50);
+      this.sunLight.position.set(
+        playerPos.x + SUN_DIRECTION.x * 92,
+        playerPos.y + SUN_DIRECTION.y * 92,
+        playerPos.z + SUN_DIRECTION.z * 92
+      );
     }
-    if (this.skyDome && playerPos) {
-      this.skyDome.position.set(playerPos.x, playerPos.y - 8, playerPos.z);
-    }
+    this.skyDome?.update(time, playerPos);
   }
 
   dispose() {
+    this.skyDome?.dispose();
+    this.skyDome = null;
     if (this.root) {
       disposeObject3D(this.root);
       this.scene.remove(this.root);

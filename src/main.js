@@ -110,6 +110,7 @@ async function bootstrap() {
   // Expose minimal read-only debug handle for preview inspection
   window.__SEVENTH_VEIN__ = {
     config,
+    audio,
     inventory,
     structuralImpact,
     player,
@@ -121,6 +122,7 @@ async function bootstrap() {
       geometries: renderer.info.memory.geometries,
       preset: config.presetId,
       assetsLoaded: assetLoader.loadedCount,
+      audio: audio.getState(),
     }),
   };
 
