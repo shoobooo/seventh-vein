@@ -10,35 +10,35 @@ export const WORLD = {
 };
 
 export const PALETTE = {
-  // Late-afternoon atmosphere (~16:30)
-  skyZenith: 0x56687e,
-  skyMid: 0x8b98a6,
-  skyHorizon: 0xd7b384,
-  fogColor: 0xc2b6a3,
-  sunColor: 0xffe2b8,
-  hemiSky: 0x9db4cc,
-  hemiGround: 0x625f4e,
+  // Horizon-inspired crisp late-afternoon naturalism (~16:30)
+  skyZenith: 0x355b84,
+  skyMid: 0x6f98bc,
+  skyHorizon: 0xe3bf8e,
+  fogColor: 0xa4b8be, // Subtle teal-blue aerial perspective haze
+  sunColor: 0xffdba3,
+  hemiSky: 0x8eb8e0,
+  hemiGround: 0x5c5d49,
 
   // Ground & terrain
-  grassLow: 0x5c6640,
-  grassMid: 0x6c7347,
-  grassDry: 0x7e784f,
-  dirtRoad: 0x73634d,
-  mudBank: 0x625645,
-  rockCliff: 0x68655e,
-  rockDark: 0x56534d,
-  riverWater: 0x416065,
+  grassLow: 0x486234,
+  grassMid: 0x58703b,
+  grassDry: 0x7c7446,
+  dirtRoad: 0x8c6d48,
+  mudBank: 0x5c564a,
+  rockCliff: 0x5c6670,
+  rockDark: 0x475059,
+  riverWater: 0x2c646d,
 
   // Architecture (matte medieval tones)
-  stoneWall: 0x7e7970,
-  stonePlinth: 0x66625a,
-  stoneRoyal: 0x8d887f,
-  stoneTrim: 0x6f6b62,
-  timberDark: 0x4b3a2c,
+  stoneWall: 0x7d7a72,
+  stonePlinth: 0x62635d,
+  stoneRoyal: 0x8d8980,
+  stoneTrim: 0x6c6c67,
+  timberDark: 0x4a392b,
   timberMid: 0x664d36,
   timberFreshCut: 0xc2a57a,
-  plaster: 0xc9bfa9,
-  thatch: 0x85734c,
+  plaster: 0xcfc5b0,
+  thatch: 0x8a754c,
   slateRoof: 0x4b535e,
   iron: 0x393e44,
   steel: 0x949ba3,

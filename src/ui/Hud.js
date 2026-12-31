@@ -60,6 +60,10 @@ export class Hud {
           <span>Show FPS / Draw Calls [G]</span>
           <input type="checkbox" id="chk-perf" />
         </label>
+        <div class="settings-row">
+          <div class="settings-label"><span>Audio Volume</span><strong id="lbl-vol">85%</strong></div>
+          <input class="iron-slider" id="slider-vol" type="range" min="0" max="1" step="0.05" value="0.85" />
+        </div>
         <label class="settings-toggle">
           <span>Mute Audio</span>
           <input type="checkbox" id="chk-mute" />
@@ -151,6 +155,8 @@ export class Hud {
     this.elLblPreset = this.root.querySelector('#lbl-preset');
     this.elChkPerf = this.root.querySelector('#chk-perf');
     this.elChkMute = this.root.querySelector('#chk-mute');
+    this.elSliderVol = this.root.querySelector('#slider-vol');
+    this.elLblVol = this.root.querySelector('#lbl-vol');
   }
 
   _bindEvents() {
@@ -186,6 +192,18 @@ export class Hud {
       const val = parseFloat(e.target.value);
       this.config.setResolutionScale(val);
       this.elLblRes.textContent = `${this.config.resolutionScale.toFixed(2)}x`;
+    });
+
+    this.elSliderVol.addEventListener('input', (e) => {
+      this.audio.unlock();
+      const val = parseFloat(e.target.value);
+      this.audio.setVolume(val);
+      if (val > 0 && this.audio.muted) {
+        this.audio.setMuted(false);
+        this.elChkMute.checked = false;
+        this.elBtnAudio.innerHTML = ICONS.audioOn;
+      }
+      this.elLblVol.textContent = `${Math.round(val * 100)}%`;
     });
 
     this.elChkPerf.addEventListener('change', (e) => {

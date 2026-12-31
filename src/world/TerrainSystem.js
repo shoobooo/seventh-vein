@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { WORLD, PALETTE } from '../config/GameConstants.js';
+import { WORLD } from '../config/GameConstants.js';
+import { createWaterMaterial } from './WaterShader.js';
 
 // Deterministic sculpted valley terrain, winding river channel, dirt roads,
 // and footprint exclusion masks so grass/trees never clip roads, river, or buildings.
@@ -228,21 +229,12 @@ export class TerrainSystem {
   }
 
   build(parent) {
-    // 1. Sculpted terrain mesh with grounded vertex colors + subtle matte detail texture
+    // 1. Sculpted terrain mesh with per-vertex road/bank/village mask + slope-blended 512px PBR shader
     const geom = new THREE.PlaneGeometry(WORLD.size, WORLD.size, WORLD.segments, WORLD.segments);
     geom.rotateX(-Math.PI / 2);
 
     const pos = geom.attributes.position;
-    const colors = new Float32Array(pos.count * 3);
-
-    const cGrassLow = new THREE.Color(PALETTE.grassLow);
-    const cGrassMid = new THREE.Color(PALETTE.grassMid);
-    const cGrassDry = new THREE.Color(PALETTE.grassDry);
-    const cRoad = new THREE.Color(PALETTE.dirtRoad);
-    const cMud = new THREE.Color(PALETTE.mudBank);
-    const cRock = new THREE.Color(PALETTE.rockCliff);
-    const cRockDark = new THREE.Color(PALETTE.rockDark);
-    const tmp = new THREE.Color();
+    const weights = new Float32Array(pos.count * 4); // x: road, y: heightCliff, z: riverbank, w: dryGrass
 
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
@@ -251,60 +243,185 @@ export class TerrainSystem {
       pos.setY(i, y);
     }
     geom.computeVertexNormals();
-    const norm = geom.attributes.normal;
 
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
       const y = pos.getY(i);
-      const ny = norm.getY(i);
 
-      // Base meadow blend
-      const dryNoise = fbm(x * 0.03 + 4, z * 0.03 - 9, 2);
-      tmp.copy(cGrassLow).lerp(cGrassMid, smoothstep(0.25, 0.72, dryNoise));
-      tmp.lerp(cGrassDry, smoothstep(0.58, 0.9, dryNoise) * 0.65);
-
-      // Slope rock blending (steep cliffs & castle bluff)
-      const rockSlope = 1 - smoothstep(0.72, 0.9, ny);
-      const highScree = smoothstep(17, 30, y);
-      const rockMix = Math.max(rockSlope, highScree * 0.55);
-      if (rockMix > 0.01) {
-        const darkRock = smoothstep(0.4, 0.8, valueNoise(x * 0.08, z * 0.08));
-        const rCol = tmp.clone().copy(cRock).lerp(cRockDark, darkRock * 0.55);
-        tmp.lerp(rCol, rockMix);
-      }
-
-      // Riverbank pebble / mud near water
-      const bankMix = 1 - smoothstep(-0.3, 1.55, y);
-      tmp.lerp(cMud, bankMix * 0.92);
-
-      // Dirt road tint (exclude riverbed)
       const rx = this.riverCenterX(z);
+      const halfW = this.riverHalfWidth(z);
       const riverDist = Math.abs(x - rx);
-      if (riverDist > this.riverHalfWidth(z) + 1.0) {
+
+      // Road & village dirt lane mask (exclude wet riverbed)
+      let roadMask = 0;
+      if (riverDist > halfW + 0.8) {
         const roadD = this.distToRoad(x, z);
-        const roadMask = 1 - smoothstep(1.6, 3.2, roadD);
-        tmp.lerp(cRoad, roadMask * 0.92);
+        roadMask = 1 - smoothstep(1.5, 3.35, roadD);
       }
+      // Gentle packed earth wear right in Millbrook square
+      const squareWear = (1 - smoothstep(4, 14, Math.hypot(x + 12, z - 12))) * 0.42;
+      roadMask = Math.min(1, Math.max(roadMask, squareWear));
 
-      // Slight darkening under village footprints for subtle groundedness
-      const dVar = 0.93 + (valueNoise(x * 0.12, z * 0.12) - 0.5) * 0.1;
-      tmp.multiplyScalar(dVar);
+      // High-altitude cliff scree helper
+      const heightCliff = smoothstep(18, 31, y) * 0.65;
 
-      colors[i * 3] = tmp.r;
-      colors[i * 3 + 1] = tmp.g;
-      colors[i * 3 + 2] = tmp.b;
+      // Damp riverbank pebbles mask near/below water level
+      const bankMask = 1 - smoothstep(-0.1, 1.85, y);
+
+      // Subtle meadow dry-ochre macro patchiness
+      const dryGrass = smoothstep(0.46, 0.82, fbm(x * 0.022 + 4, z * 0.022 - 9, 2));
+
+      weights[i * 4] = roadMask;
+      weights[i * 4 + 1] = heightCliff;
+      weights[i * 4 + 2] = bankMask;
+      weights[i * 4 + 3] = dryGrass;
     }
 
-    geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geom.setAttribute('aWeights', new THREE.BufferAttribute(weights, 4));
 
+    const pbr = this.textures?.terrainPBR;
     const mat = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      map: this.textures?.terrainDetail || null,
-      roughness: 0.94,
-      metalness: 0.02,
+      color: 0xffffff,
+      roughness: 1.0,
+      metalness: 0.0,
       flatShading: false,
     });
+
+    if (pbr) {
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uGrassMap = { value: pbr.grassAlbedo };
+        shader.uniforms.uDirtMap = { value: pbr.dirtAlbedo };
+        shader.uniforms.uCliffMap = { value: pbr.cliffAlbedo };
+        shader.uniforms.uPebbleMap = { value: pbr.pebbleAlbedo };
+        shader.uniforms.uGrassNorm = { value: pbr.grassNormal };
+        shader.uniforms.uDirtNorm = { value: pbr.dirtNormal };
+        shader.uniforms.uCliffNorm = { value: pbr.cliffNormal };
+        shader.uniforms.uPebbleNorm = { value: pbr.pebbleNormal };
+        shader.uniforms.uRoughAtlas = { value: pbr.roughnessAtlas };
+
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            attribute vec4 aWeights;
+            varying vec3 vTerrainWorldPos;
+            varying vec3 vTerrainWorldNormal;
+            varying vec4 vTerrainWeights;`
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            vec4 twPos = modelMatrix * vec4(transformed, 1.0);
+            vTerrainWorldPos = twPos.xyz;
+            vTerrainWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
+            vTerrainWeights = aWeights;`
+          );
+
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            uniform sampler2D uGrassMap;
+            uniform sampler2D uDirtMap;
+            uniform sampler2D uCliffMap;
+            uniform sampler2D uPebbleMap;
+            uniform sampler2D uGrassNorm;
+            uniform sampler2D uDirtNorm;
+            uniform sampler2D uCliffNorm;
+            uniform sampler2D uPebbleNorm;
+            uniform sampler2D uRoughAtlas;
+            varying vec3 vTerrainWorldPos;
+            varying vec3 vTerrainWorldNormal;
+            varying vec4 vTerrainWeights;
+
+            float tHash(vec2 p) {
+              return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+            }
+            float tNoise(vec2 p) {
+              vec2 i = floor(p);
+              vec2 f = fract(p);
+              f = f * f * (3.0 - 2.0 * f);
+              return mix(
+                mix(tHash(i), tHash(i + vec2(1.0, 0.0)), f.x),
+                mix(tHash(i + vec2(0.0, 1.0)), tHash(i + vec2(1.0, 1.0)), f.x),
+                f.y
+              );
+            }
+            vec3 sampleAntiTile(sampler2D tex, vec2 uvA, vec2 uvB, float macroMix) {
+              return mix(texture2D(tex, uvA).rgb, texture2D(tex, uvB).rgb, macroMix);
+            }`
+          )
+          .replace(
+            '#include <map_fragment>',
+            `#include <map_fragment>
+            vec3 tWN = normalize(vTerrainWorldNormal);
+            vec2 wp = vTerrainWorldPos.xz;
+            // Dual-scale rotated UVs eliminate visible tiling across hills and overlooks
+            vec2 uvA = wp * 0.115;
+            vec2 uvB = mat2(0.82, 0.57, -0.57, 0.82) * (wp * 0.047) + vec2(3.1, 7.4);
+            // Triplanar-friendly cliff UV scaled gently to vertical rock strata
+            vec2 cliffUvA = (abs(tWN.x) > abs(tWN.z) ? vTerrainWorldPos.zy : vTerrainWorldPos.xy) * 0.095;
+            vec2 cliffUvB = wp * 0.055 + vec2(1.7, 5.3);
+
+            float macroNoise = tNoise(wp * 0.024);
+            float microNoise = tNoise(wp * 0.09 + vec2(4.2, 1.9));
+            float macroMix = smoothstep(0.28, 0.72, macroNoise) * 0.55;
+
+            // Compute smooth blend weights from slope, road mask, river bank, and height
+            float slopeCliff = 1.0 - smoothstep(0.68, 0.89, tWN.y);
+            float wCliff = clamp(max(slopeCliff, vTerrainWeights.y * (0.45 + 0.55 * macroNoise)), 0.0, 1.0);
+            float wPebble = clamp(vTerrainWeights.z * (1.0 - wCliff * 0.6), 0.0, 1.0);
+            float wDirt = clamp(vTerrainWeights.x * (1.0 - wCliff * 0.85) * (1.0 - wPebble * 0.55), 0.0, 1.0);
+            float wGrass = max(0.0, 1.0 - wCliff - wPebble - wDirt);
+            float wSum = max(0.0001, wGrass + wDirt + wCliff + wPebble);
+            wGrass /= wSum;
+            wDirt /= wSum;
+            wCliff /= wSum;
+            wPebble /= wSum;
+
+            vec3 colGrass = sampleAntiTile(uGrassMap, uvA, uvB, macroMix);
+            // Warm meadow sun-cured variation (subtle Horizon-style richness)
+            colGrass *= mix(vec3(0.86, 0.96, 0.82), vec3(1.12, 1.02, 0.78), vTerrainWeights.w * 0.72 + microNoise * 0.25);
+
+            vec3 colDirt = sampleAntiTile(uDirtMap, uvA * 1.15, uvB * 1.1, macroMix * 0.8);
+            colDirt *= mix(0.88, 1.08, microNoise);
+
+            vec3 colCliff = sampleAntiTile(uCliffMap, cliffUvA, cliffUvB, 0.35 + macroMix * 0.4);
+            // Cool slate shadow tint on cliff ledges
+            colCliff *= mix(vec3(0.82, 0.88, 0.96), vec3(1.06, 1.04, 1.0), smoothstep(0.35, 0.8, macroNoise));
+
+            vec3 colPebble = texture2D(uPebbleMap, uvA * 1.45).rgb;
+            // Damp dark sheen right at the water contact edge
+            float wetEdge = 1.0 - smoothstep(-0.08, 0.75, vTerrainWorldPos.y);
+            colPebble *= mix(1.0, 0.62, wetEdge);
+
+            vec3 blendedAlbedo = colGrass * wGrass + colDirt * wDirt + colCliff * wCliff + colPebble * wPebble;
+            // Subtle large-scale macro value break across whole valley
+            blendedAlbedo *= (0.91 + macroNoise * 0.16);
+            diffuseColor.rgb = blendedAlbedo;`
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `vec4 rTex = texture2D(uRoughAtlas, uvA);
+            float tRough = rTex.r * wGrass + rTex.g * wDirt + rTex.b * wCliff + rTex.a * wPebble;
+            // Keep matte earth/rock strictly 0.85-0.96, wet pebbles glossy around 0.42-0.68
+            tRough = mix(tRough, 0.44, wetEdge * wPebble);
+            float roughnessFactor = clamp(tRough, 0.38, 0.96);`
+          )
+          .replace(
+            '#include <normal_fragment_maps>',
+            `vec2 nG = texture2D(uGrassNorm, uvA).xy * 2.0 - 1.0;
+            vec2 nD = texture2D(uDirtNorm, uvA * 1.15).xy * 2.0 - 1.0;
+            vec2 nC = texture2D(uCliffNorm, cliffUvA).xy * 2.0 - 1.0;
+            vec2 nP = texture2D(uPebbleNorm, uvA * 1.45).xy * 2.0 - 1.0;
+            vec2 nMix = nG * (wGrass * 0.52) + nD * (wDirt * 0.62) + nC * (wCliff * 0.92) + nP * (wPebble * 0.78);
+            vec3 perturbedWN = normalize(tWN + vec3(nMix.x, 0.0, nMix.y));
+            normal = normalize(mat3(viewMatrix) * perturbedWN);`
+          );
+      };
+      mat.customProgramCacheKey = () => 'seventh_vein_terrain_pbr_v1';
+    }
 
     this.mesh = new THREE.Mesh(geom, mat);
     this.mesh.receiveShadow = true;
@@ -312,26 +429,36 @@ export class TerrainSystem {
     this.mesh.name = 'valley_terrain';
     parent.add(this.mesh);
 
-    // 2. Winding river water surface following the channel
+    // 2. Winding river water surface with custom animated shader
     this._buildRiverWater(parent);
   }
 
   _buildRiverWater(parent) {
-    const segZ = 72;
-    const segX = 6;
-    const length = WORLD.size;
+    const segZ = 84;
+    const segX = 8;
+    const length = WORLD.size * 0.82;
+    const zStart = -length * 0.5;
     const positions = [];
+    const flowUvs = [];
+    const depths = [];
+    const bankDists = [];
     const indices = [];
 
     for (let iz = 0; iz <= segZ; iz++) {
       const t = iz / segZ;
-      const z = -WORLD.halfSize + t * length;
+      const z = zStart + t * length;
       const cx = this.riverCenterX(z);
-      const hw = this.riverHalfWidth(z) + 2.8;
+      const hw = this.riverHalfWidth(z) + 3.2;
       for (let ix = 0; ix <= segX; ix++) {
         const u = ix / segX;
         const x = cx + (u - 0.5) * hw * 2;
+        const bedY = this.getTerrainHeight(x, z);
+        const depth = WORLD.waterLevel - bedY;
+        const bankDist = 1.0 - Math.abs(u * 2.0 - 1.0); // 0 at outer mesh edge, 1 mid-channel
         positions.push(x, WORLD.waterLevel, z);
+        flowUvs.push(u, t * 24.0);
+        depths.push(depth);
+        bankDists.push(bankDist);
       }
     }
 
@@ -348,39 +475,28 @@ export class TerrainSystem {
 
     const wGeom = new THREE.BufferGeometry();
     wGeom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    wGeom.setAttribute('aFlowUv', new THREE.Float32BufferAttribute(flowUvs, 2));
+    wGeom.setAttribute('aDepth', new THREE.Float32BufferAttribute(depths, 1));
+    wGeom.setAttribute('aBankDist', new THREE.Float32BufferAttribute(bankDists, 1));
     wGeom.setIndex(indices);
     wGeom.computeVertexNormals();
 
-    this._waterBasePos = new Float32Array(positions);
-
-    const wMat = new THREE.MeshStandardMaterial({
-      color: PALETTE.riverWater,
-      roughness: 0.2,
-      metalness: 0.12,
-      transparent: true,
-      opacity: 0.84,
-      side: THREE.DoubleSide,
-    });
-
-    this.waterMesh = new THREE.Mesh(wGeom, wMat);
-    this.waterMesh.receiveShadow = true;
+    this.waterMat = createWaterMaterial();
+    this.waterMesh = new THREE.Mesh(wGeom, this.waterMat);
     this.waterMesh.name = 'millbrook_river';
     parent.add(this.waterMesh);
   }
 
-  update(time) {
-    if (!this.waterMesh || !this._waterBasePos) return;
-    const attr = this.waterMesh.geometry.attributes.position;
-    const arr = attr.array;
-    const base = this._waterBasePos;
-    for (let i = 0; i < arr.length; i += 3) {
-      const bx = base[i];
-      const bz = base[i + 2];
-      arr[i + 1] =
-        WORLD.waterLevel +
-        Math.sin(bz * 0.22 - time * 1.6 + bx * 0.15) * 0.045 +
-        Math.cos(bx * 0.35 - time * 1.1) * 0.02;
+  syncFog(fogNear, fogFar) {
+    if (this.waterMat?.uniforms) {
+      this.waterMat.uniforms.uFogNear.value = fogNear;
+      this.waterMat.uniforms.uFogFar.value = fogFar;
     }
-    attr.needsUpdate = true;
+  }
+
+  update(time) {
+    if (this.waterMat?.uniforms?.uTime) {
+      this.waterMat.uniforms.uTime.value = time;
+    }
   }
 }

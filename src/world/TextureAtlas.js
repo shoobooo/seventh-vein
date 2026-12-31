@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createTerrainPBRSet } from './ProceduralPBR.js';
 
 // Subtle procedural matte canvas textures as lightweight fallbacks when public/assets/textures/ is empty.
 // Keeps dirt, stone, plaster, bark, and thatch authentically grounded without heavy shader cost.
@@ -185,6 +186,9 @@ export function createSurfaceTextures(assetLoader) {
     return finalizeTexture(c, 1, 2);
   })();
 
+  // 9. 512px seamlessly tileable terrain PBR maps (grass, ochre dirt, slate cliff, river pebbles)
+  const terrainPBR = createTerrainPBRSet(assetLoader);
+
   return {
     stone: stoneTex,
     timber: timberTex,
@@ -194,6 +198,7 @@ export function createSurfaceTextures(assetLoader) {
     terrainDetail: terrainDetailTex,
     contactShadow: contactShadowTex,
     bark: barkTex,
+    terrainPBR,
     dispose() {
       const seen = new Set();
       for (const v of Object.values(this)) {
@@ -202,6 +207,7 @@ export function createSurfaceTextures(assetLoader) {
           v.dispose();
         }
       }
+      terrainPBR?.dispose();
     },
   };
 }

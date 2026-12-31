@@ -171,9 +171,9 @@ export class MillbrookVillage {
     batch.addBox('timber', w + 0.16, 0.2, 0.22, 0, floorY + f1H, -hd, 0, 0, 0, m);
     batch.addBox('timber', 0.2, f1H, 0.18, 0, floorY + f1H * 0.5, hd, 0, 0, 0, m);
     batch.addBox('timber', 0.2, f1H, 0.18, 0, floorY + f1H * 0.5, -hd, 0, 0, 0, m);
-    // Diagonal timber braces
-    batch.addBox('timber', 0.13, f1H * 0.9, 0.14, -hw * 0.58, floorY + f1H * 0.5, hd + 0.02, 0, 0, 0.55, m);
-    batch.addBox('timber', 0.13, f1H * 0.9, 0.14, hw * 0.58, floorY + f1H * 0.5, hd + 0.02, 0, 0, -0.55, m);
+    // Clean timber framing studs flanking the door & windows (never crossing glass)
+    batch.addBox('timber', 0.16, f1H, 0.16, -hw * 0.32, floorY + f1H * 0.5, hd + 0.02, 0, 0, 0, m);
+    batch.addBox('timber', 0.16, f1H, 0.16, hw * 0.32, floorY + f1H * 0.5, hd + 0.02, 0, 0, 0, m);
 
     // Optional jettied second story
     let roofBaseY = floorY + f1H;

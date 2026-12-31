@@ -1,4 +1,4 @@
-﻿# Seventh Vein — Project Rules & Architecture
+# Seventh Vein — Project Rules & Architecture
 
 ## Core Vision
 Seventh Vein is a grounded, story-driven 3D medieval fantasy browser RPG focused on tactile crafting, world exploration, memorable NPCs, and kingdom consequences. Prioritize gameplay feel, clean silhouettes, and stable performance over bloated procedural shaders.
@@ -20,10 +20,10 @@ Seventh Vein is a grounded, story-driven 3D medieval fantasy browser RPG focused
 
 ## Asset & Anti-Slop Art Rules
 - **Prefer real CC0 `.glb` models and PBR textures** inside `public/assets/` whenever present (loading via `GLTFLoader` + instancing). If an asset is missing, keep procedural fallbacks clean, low-poly, and stylized-grounded—never neon sphere trees, blinding white spikes, or unshaded black character heads.
-- **Palette & Matte Realism:** Grounded, slightly desaturated medieval tones with late-afternoon directional sun (~16:30) and cool shaded faces. Keep dirt, stone, bark, plaster, and thatch matte (`roughness: 0.85-0.98`). Reserve low roughness/metalness strictly for water, mineral ore seams, and forged steel.
+- **Visual Style — Horizon-Inspired Crisp Naturalism:** Lush natural greens, warm ochre dirt paths, cool slate cliffs, warm golden late-afternoon sun (~16:30), cool sky-blue shadow fill (never crushed black), and subtle teal-blue aerial perspective haze separating foreground, midground, and Aurelia Castle. Keep stone, wood, bark, plaster, thatch, and dirt strictly matte (`roughness: 0.85-0.96`); reserve low roughness/metalness strictly for mineral ore seams, forged steel, damp riverbank pebbles, and animated river water.
 - **Grounded Placement:** Sink all building foundations `0.5-1.0m` into slopes (zero floating edges), strip grass/foliage inside road and building footprints, and place soft contact shadows/AO under trees and walls.
 - **Camera & Character:** Default to **First-Person** for tactile mining/forging with a `V` key toggle for Third-Person. Style humanoids around strong medieval clothing silhouettes (tunic, cloak, apron, hood, belt).
-- **UI & Writing:** Minimal dark-iron/parchment HUD with thin 1px borders, clean SVG icons, zero emojis, zero glowing glassmorphic cards. Keep item text and NPC dialogue dry, concise, and grounded.
+- **UI Direction (Ultra-Minimal Dark Parchment — full rollout in PR 3):** Matte translucent dark vellum (`#161411`), 1px bronze hairlines (`#8c7a5b`), bone text (`#eae0c8`), clean SVG icons, zero emojis, zero glowing glassmorphic cards. Target HUD includes a subtle edge-faded top compass, sleek tapered top-left Health/Stamina bars with ghost drain, bottom-left cascading ghost pickup feed (`+1 item` / `-X gold`), `E` inventory overlay, quiet tool draw, and `H` item inspect card (name, durability, attributes, skills, special skills). Keep item text and NPC dialogue dry, concise, and grounded.
 
 ## Core Gameplay Rules (All Phases)
 - **No QTE/timing-bar minigames** for harvesting.

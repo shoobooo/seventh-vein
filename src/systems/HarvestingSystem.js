@@ -114,6 +114,7 @@ export class HarvestingSystem {
       this.zone.resources.setOreDepleted(node, true);
       node.respawnTimer = 45;
       this.inventory.addOre(node.tier.id, node.tier.yield);
+      this.audio.playPickupChime(node.tierIndex);
       this.onNotice?.(`+${node.tier.yield} ${node.tier.label}`);
     } else {
       this.onNotice?.(`${node.tier.label} cracked (${node.hp}/${node.maxHp})`);
@@ -143,6 +144,7 @@ export class HarvestingSystem {
         this.onHitstop?.(0.045, 0.032);
       });
       this.inventory.addTimber(3);
+      this.audio.playPickupChime(0);
       this.onNotice?.('+3 Timber Logs (felled at cut height)');
     } else {
       this.onNotice?.(`Timber notched (${tree.hp}/${tree.maxHp})`);
