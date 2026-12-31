@@ -1,6 +1,21 @@
-﻿# Seventh Vein — Project State
+# Seventh Vein — Project State
 
-- **Current Phase:** Phase 1 (Fresh Scaffold)
-- **Completed:** Repo initialized with `AGENTS.md` and `STATE.md`.
-- **Assets Uploaded:** None yet (update this list once CC0 `.glb` / textures are added under `public/assets/`).
-- **Next Step:** Scaffold Vite + Three.js + GitHub Pages deploy workflow, `GraphicsConfig`, valley terrain + river, Millbrook village + Aurelia castle overlook, player movement, ore mining, tree felling, and dark-iron HUD.
+- **Current Phase:** Phase 1 Complete (Playable Scaffold & Vertical Slice Ready for Merge)
+- **Completed:**
+  - Vite + Three.js (`three`) scaffold with `base: './'` and `.github/workflows/deploy.yml` auto-deploying `dist/` to GitHub Pages on push to `main`.
+  - Modular codebase under `src/config/`, `src/world/`, `src/player/`, `src/systems/`, `src/ui/`, and `src/audio/`.
+  - `GraphicsConfig` with `Low` (default, 41–49 draw calls in FP / 66–68 in TP), `Medium`, `High`, and `Ultra` presets, `0.5x–1.0x` Resolution Scale slider, `localStorage` persistence, and toggleable FPS/draws/tris badge (`[G]`).
+  - `AssetLoader` manifest scanner under `public/assets/models/manifest.json` and `public/assets/textures/manifest.json` (`GLTFLoader` + `TextureLoader`) with grounded matte procedural fallbacks when empty.
+  - `ValleyZone` (zone-isolated with `dispose()`): sculpted valley terrain with soft micro-grain detail texture, winding animated river, dirt roads, tapered horizon pass, late-afternoon directional sun (~16:30) + cool hemisphere fill, and atmospheric fog.
+  - `MillbrookVillage`: timber-frame cottages, two-story Ironstone Inn, Blacksmith Smithy with glowing forge hearth/anvil/quench trough, riverside Watermill with rotating wheel, Stone Arch Bridge, well, carts, fences, and emissive lantern posts. All foundations sunk 1.2–1.3m below lowest slope corner; merged by material via `GeometryBatch`.
+  - `AureliaCastle`: limestone ridge overlook with battered foundation, curtain walls, merlons, corner watchtowers, twin-tower gatehouse, central keep, and muted crimson-gold royal banners.
+  - `FoliageAndProps`: instanced matte faceted pines, multi-lobe oaks, matching per-species trunks and soft contact AO discs, boulders, and meadow grass tufts stripped from roads, river, and building footprints.
+  - `ResourceNodes`: 12 rock outcrops across all 4 ore purity tiers (`Impure`, `Standard`, `Fine`, `Pure Seventh Vein`) with subtle embedded mineral seams + instanced harvestable pines for height-pivot felling.
+  - `PlayerController` + `FirstPersonViewmodel` + `PlayerModel`: First-Person default with `[V]` Third-Person over-shoulder toggle, Pointer Lock + drag-look fallback, WASD/Sprint/Jump with collision, 4-way swing arcs, and warm-lit medieval clothing silhouette.
+  - `HarvestingSystem`, `DebrisPool` (pooled `InstancedMesh` stone chips, wood splinters, dust), `StructuralImpact` hooks (`zone: 'village' | 'royal'`, `mat`, durability), `InventoryState`, and procedural Web Audio `AudioEngine` (surface footsteps, whooshes, purity-scaled ore clinks, wood chops, tree crack/crash, valley wind & river murmur).
+  - Minimal dark-iron/parchment HUD with thin 1px borders, clean inline SVG icons (zero emojis), inline SVG favicon, target reticle tooltip, 4-tier ore pouch, tool hotbar, and collapsible Settings drawer (exits Pointer Lock automatically on open).
+- **Verified:**
+  - `npm run build` succeeds cleanly (output in `dist/`).
+  - Browser preview verified at `http://127.0.0.1:4173/`: **0 console errors**, **0 WebGL errors**, Low preset default under 150 draw calls (`41–49` FP / `66–68` TP), ore mining & height-pivot tree felling verified, Third-Person silhouette & lighting verified, grounded foundations verified.
+- **Assets Uploaded:** None yet (drop CC0 `.glb` / textures into `public/assets/` and list them in `manifest.json` to auto-override procedural fallbacks).
+- **Next Step:** Phase 2 — Smelting, tactile blacksmithing/forging at the Millbrook Smithy, item grading/stats, expanded inventory, and job/skill progression.
